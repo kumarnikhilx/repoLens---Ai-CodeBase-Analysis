@@ -1,14 +1,6 @@
 /**
- * Responsibility: Programmatically detect API endpoints from source code.
- *
- * Key fixes over previous version:
- * 1. Route method regex now matches ANY variable name (not just "router"/"app").
- *    A path starting with "/" is used to filter out false positives.
- * 2. Mount regex also matches any variable name before .use().
- * 3. Closing paren is NOT required (avoids failures on multi-line handlers).
- * 4. router.route('/path').get().post() chained calls are handled.
- * 5. Robust path normalisation and deduplication.
- * 6. Per-file logging so issues are visible immediately.
+ * Reads the source code to find all API routes.
+ * It looks for common patterns like 'router.get("/users")' or 'app.use("/api", ...)'.
  */
 import path from 'path';
 
@@ -46,7 +38,7 @@ const detectApiRoutes = (files) => {
     const content = file.content;
     const dir     = path.dirname(file.path);
 
-    // ── 1. Collect imports ──────────────────────────────────────────────
+    // ── 1. Find all imported files ──────────────────────────────────────────────
     let m;
     esImportRegex.lastIndex = 0;
     while ((m = esImportRegex.exec(content)) !== null) {
@@ -64,20 +56,20 @@ const detectApiRoutes = (files) => {
       data.imports[varName] = imp;
     }
 
-    // ── 2. Collect mounts ───────────────────────────────────────────────
+    // ── 2. Find where routers are attached (e.g., app.use('/api', router)) ───────────────────────────────────────────────
     mountRegex.lastIndex = 0;
     while ((m = mountRegex.exec(content)) !== null) {
       // match[1]=callerVar, match[2]=prefix, match[3]=routerVar
       data.mounts.push({ prefix: m[2], routerVar: m[3] });
     }
 
-    // ── 3. Collect direct route definitions ─────────────────────────────
+    // ── 3. Find specific endpoints like .get(), .post(), etc. ─────────────────────────────
     routeMethodRegex.lastIndex = 0;
     while ((m = routeMethodRegex.exec(content)) !== null) {
       data.endpoints.push({ method: m[1].toUpperCase(), path: m[2] });
     }
 
-    // ── 4. Collect chained router.route('/path').get().post() ───────────
+    // ── 4. Find chained endpoints like .route('/path').get().post() ───────────
     routeChainStart.lastIndex = 0;
     while ((m = routeChainStart.exec(content)) !== null) {
       const chainPath  = m[1];
@@ -108,7 +100,7 @@ const detectApiRoutes = (files) => {
     }
   }
 
-  // ── Prefix Resolution ───────────────────────────────────────────────────
+  // ── Combine prefixes with endpoint paths ───────────────────────────────────────────────────
   const resolvedEndpoints = [];
   const visited = new Set();
 
@@ -120,7 +112,7 @@ const detectApiRoutes = (files) => {
     const data = fileData[currentFilePath];
     if (!data) return;
 
-    // Emit endpoints for this file
+    // Save the endpoints found in this file
     for (const ep of data.endpoints) {
       let fullPath = (prefix + ep.path).replace(/\/+/g, '/');
       if (fullPath.length > 1 && fullPath.endsWith('/')) {
@@ -129,7 +121,7 @@ const detectApiRoutes = (files) => {
       resolvedEndpoints.push({ method: ep.method, path: fullPath });
     }
 
-    // Follow mounts into sub-routers
+    // Check connected router files for more endpoints
     for (const mount of data.mounts) {
       const rawImportPath = data.imports[mount.routerVar];
       if (!rawImportPath) continue;
@@ -152,7 +144,7 @@ const detectApiRoutes = (files) => {
     }
   };
 
-  // Find "entry" files — files that are NOT imported/mounted by anything else
+  // Find the main files that start the application
   const mountedFiles = new Set();
   for (const filePath of Object.keys(fileData)) {
     for (const mount of fileData[filePath].mounts) {
@@ -177,7 +169,7 @@ const detectApiRoutes = (files) => {
     }
   }
 
-  // ── Deduplication ────────────────────────────────────────────────────────
+  // ── Remove duplicate endpoints ────────────────────────────────────────────────────────
   const seen = new Set();
   const uniqueEndpoints = [];
   for (const ep of resolvedEndpoints) {

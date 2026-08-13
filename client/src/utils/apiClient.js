@@ -1,3 +1,7 @@
+/**
+ * Contains functions to talk to our backend server.
+ * This is how the frontend sends and receives data.
+ */
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
 
 const getHeaders = () => {

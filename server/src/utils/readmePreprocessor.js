@@ -1,10 +1,9 @@
 /**
- * Responsibility: Preprocess raw GitHub README Markdown content to extract high-value sections
- * and strip non-analytical noise (badges, HTML comments, giant code blocks, media)
- * before sending to Gemini API for analysis.
+ * Cleans up the README file by removing images, badges, and long code blocks.
+ * This makes the text shorter and easier for the AI to understand.
  */
 
-// Relevant section keywords for documentation quality analysis
+// Words we look for to find important sections in the README
 const RELEVANT_SECTION_KEYWORDS = [
   'description', 'about', 'overview', 'summary', 'introduction', 'what is',
   'install', 'setup', 'getting started', 'quick start', 'requirements', 'prerequisites',
@@ -14,7 +13,7 @@ const RELEVANT_SECTION_KEYWORDS = [
   'contribut', 'development', 'building', 'testing', 'test'
 ];
 
-// Noise/Boilerplate keywords to explicitly exclude
+// Words that usually mean the section is not helpful for our analysis
 const EXCLUDED_SECTION_KEYWORDS = [
   'changelog', 'release note', 'history', 'version',
   'contributor', 'all contributors', 'sponsors', 'backers', 'donations',
@@ -22,32 +21,30 @@ const EXCLUDED_SECTION_KEYWORDS = [
 ];
 
 /**
- * Strips noise such as HTML comments, shields/badges, inline media, and oversized code blocks.
- * @param {string} text - Raw markdown text
- * @returns {string} Cleaned markdown text
+ * Removes things like images, badges, and very long code from the text.
  */
 function stripNoise(text) {
   if (!text) return '';
 
   let cleaned = text;
 
-  // 1. Remove HTML comments <!-- ... -->
+  // 1. Delete hidden HTML comments
   cleaned = cleaned.replace(/<!--[\s\S]*?-->/g, '');
 
-  // 2. Remove HTML image tags, SVG tags, script tags
+  // 2. Delete HTML images and scripts
   cleaned = cleaned.replace(/<img[\s\S]*?>/gi, '');
   cleaned = cleaned.replace(/<svg[\s\S]*?<\/svg>/gi, '');
   cleaned = cleaned.replace(/<script[\s\S]*?<\/script>/gi, '');
 
-  // 3. Remove Markdown badges and images: [![alt](img_url)](link_url) or ![alt](img_url)
+  // 3. Delete Markdown images and badges
   cleaned = cleaned.replace(/\[!\[[\s\S]*?\]\([\s\S]*?\)]\([\s\S]*?\)/g, '');
   cleaned = cleaned.replace(/!\[[\s\S]*?\]\([\s\S]*?\)/g, '');
 
-  // 4. Remove standalone shield.io / badge link lines
+  // 4. Delete links to status badges
   cleaned = cleaned.replace(/^\[?https?:\/\/img\.shields\.io\/.*$/gm, '');
   cleaned = cleaned.replace(/^\[?https?:\/\/badge\..*$/gm, '');
 
-  // 5. Truncate oversized code blocks (> 15 lines)
+  // 5. Make long code blocks shorter so they don't take up too much space
   cleaned = cleaned.replace(/```([a-z0-9_-]*)\n([\s\S]*?)```/gi, (match, lang, code) => {
     const lines = code.trim().split('\n');
     if (lines.length > 15) {
@@ -62,9 +59,7 @@ function stripNoise(text) {
 }
 
 /**
- * Splits Markdown into headed sections and filters out non-analytical sections.
- * @param {string} markdown - Cleaned markdown text
- * @returns {Array<{title: string, content: string}>} Array of section objects
+ * Breaks the README into sections and only keeps the ones we need.
  */
 function extractRelevantSections(markdown) {
   const lines = markdown.split('\n');
@@ -89,17 +84,17 @@ function extractRelevantSections(markdown) {
     sections.push({ title: currentTitle, content: currentLines.join('\n').trim() });
   }
 
-  // Filter sections based on relevance
+  // Only keep the sections that look useful
   const filteredSections = [];
   for (const sec of sections) {
     const titleLower = sec.title.toLowerCase();
 
-    // Skip explicitly excluded sections
+    // Ignore sections that we know are not helpful
     if (EXCLUDED_SECTION_KEYWORDS.some(kw => titleLower.includes(kw))) {
       continue;
     }
 
-    // Include if Overview or matches relevant keywords
+    // Keep the section if the title matches our important keywords
     const isRelevant = titleLower.includes('overview') ||
       RELEVANT_SECTION_KEYWORDS.some(kw => titleLower.includes(kw));
 
@@ -108,7 +103,7 @@ function extractRelevantSections(markdown) {
     }
   }
 
-  // If filtering was too strict and returned nothing, fallback to non-excluded sections
+  // If we accidentally removed everything, just return sections that are not strictly ignored
   if (filteredSections.length === 0) {
     return sections.filter(sec => !EXCLUDED_SECTION_KEYWORDS.some(kw => sec.title.toLowerCase().includes(kw)));
   }
@@ -117,23 +112,21 @@ function extractRelevantSections(markdown) {
 }
 
 /**
- * Main preprocessing entry point.
- * Accepts raw README markdown string, returns token-efficient cleaned markdown string.
- * @param {string} rawReadme - Raw README content from GitHub
- * @returns {string} Preprocessed markdown content optimized for LLM prompt
+ * This is the main function that cleans the README file.
+ * It takes the original text and returns a shorter, cleaner version.
  */
 function preprocessReadme(rawReadme) {
   if (!rawReadme || typeof rawReadme !== 'string') {
     return '';
   }
 
-  // Step 1: Strip HTML comments, badges, inline media, oversized code blocks
+  // Step 1: Remove images, badges, and long code
   const strippedText = stripNoise(rawReadme);
 
-  // Step 2: Extract & filter headed sections
+  // Step 2: Pick only the important sections
   const sections = extractRelevantSections(strippedText);
 
-  // Step 3: Reconstruct markdown and apply strict length caps
+  // Step 3: Put the text back together and make sure it is not too long
   const MAX_SECTION_CHARS = 2000;
   const MAX_TOTAL_CHARS = 7500;
 

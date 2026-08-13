@@ -1,14 +1,9 @@
 /**
- * Responsibility: Provide utility functions to validate and parse GitHub repository URLs.
- * 
- * We separate this logic from the controller so it can be tested independently 
- * and reused if necessary.
+ * Checks if a GitHub URL is correct and extracts the repository name and owner.
  */
 
 /**
- * Validates if a given URL is a properly formatted public GitHub repository URL.
- * @param {string} url - The URL to validate.
- * @returns {boolean} True if valid, false otherwise.
+ * Checks if the string is a valid GitHub URL.
  */
 const isValidGithubRepoUrl = (url) => {
   if (!url || typeof url !== 'string') return false;
@@ -16,31 +11,28 @@ const isValidGithubRepoUrl = (url) => {
   try {
     const parsedUrl = new URL(url);
     
-    // Check if domain is github.com
+    // Make sure the website is GitHub
     if (parsedUrl.hostname !== 'github.com' && parsedUrl.hostname !== 'www.github.com') {
       return false;
     }
 
-    // Pathname should be like /owner/repo (or /owner/repo/)
-    // We split by '/' and filter out empty strings
+    // Break the path into pieces to find the owner and repository name
     const pathParts = parsedUrl.pathname.split('/').filter(part => part.length > 0);
     
-    // A valid repo URL should have at least owner and repo name
+    // The URL must have both an owner and a repository name
     if (pathParts.length < 2) {
       return false;
     }
 
     return true;
   } catch (err) {
-    // new URL() throws an error if the URL is invalid
+    // If the URL is completely broken, return false
     return false;
   }
 };
 
 /**
- * Extracts the owner and repository name from a valid GitHub URL.
- * @param {string} url - The valid GitHub URL.
- * @returns {Object|null} { owner, repo } or null if invalid.
+ * Gets the owner and repository name from a valid GitHub URL.
  */
 const extractRepoInfo = (url) => {
   if (!isValidGithubRepoUrl(url)) return null;
@@ -48,7 +40,7 @@ const extractRepoInfo = (url) => {
   const parsedUrl = new URL(url);
   const pathParts = parsedUrl.pathname.split('/').filter(part => part.length > 0);
   
-  // Remove .git from the repo name if present
+  // Delete '.git' from the end of the name if it is there
   let repoName = pathParts[1];
   if (repoName.endsWith('.git')) {
     repoName = repoName.slice(0, -4);

@@ -1,3 +1,7 @@
+/**
+ * Handles user registration and login.
+ * It creates the user in the database and creates a token so they can stay logged in.
+ */
 import User from '../models/User.js';
 import jwt  from 'jsonwebtoken';
 
@@ -7,6 +11,9 @@ const generateToken = (id) => {
   });
 };
 
+/**
+ * Registers a new user.
+ */
 const register = async (req, res, next) => {
   try {
     const { email, password } = req.body;
@@ -32,6 +39,9 @@ const register = async (req, res, next) => {
   }
 };
 
+/**
+ * Logs in an existing user.
+ */
 const login = async (req, res, next) => {
   try {
     const { email, password } = req.body;

@@ -48,6 +48,7 @@ export default function Dashboard() {
   const [activeTab, setActiveTab] = useState('overview');
 
   useEffect(() => {
+  // If we have an ID in the URL but no data, fetch it from the server
     if (id && !location.state?.analysis) {
       apiClient.getAnalysisById(id)
         .then(res => setAnalysis(res.data))
@@ -62,7 +63,7 @@ export default function Dashboard() {
 
   const { owner, repo, metrics, aiInsights } = analysis;
 
-  /* ─── Overview Tab ─── */
+  // --- This section shows the project overview ---
   const renderOverview = () => (
     <div className="flex flex-col gap-8 animate-fade-in">
       {/* Top Stat Row */}
@@ -148,7 +149,7 @@ export default function Dashboard() {
     </div>
   );
 
-  /* ─── Tech Stack Tab ─── */
+  // --- This section shows the technologies used ---
   const renderTechAPI = () => {
     const stack = Array.isArray(aiInsights?.techStack) ? aiInsights.techStack : [];
     const CATEGORY_COLORS = {
@@ -189,7 +190,7 @@ export default function Dashboard() {
     );
   };
 
-  /* ─── Architecture Flow Tab ─── */
+  // --- This section shows how the project is structured ---
   const renderArchitecture = () => (
     <div className="flex flex-col gap-8 animate-fade-in">
       <div className="bg-[#151b23] border border-white/5 rounded-xl p-8 shadow-xl">
@@ -287,14 +288,14 @@ export default function Dashboard() {
     </div>
   );
 
-  /* ─── API Endpoints Tab ─── */
+  // --- This section shows the API endpoints ---
   const renderAPI = () => (
     <div className="flex flex-col gap-8 animate-fade-in">
       <ApiEndpoints groups={aiInsights?.api?.groups} totalDetected={aiInsights?.api?.totalDetected} />
     </div>
   );
 
-  /* ─── Database Flow Tab ─── */
+  // --- This section shows how the database works ---
   const renderDB = () => {
     if (!aiInsights?.database || !aiInsights.database.technology || aiInsights.database.technology.toLowerCase() === 'none') {
       return (
@@ -348,7 +349,7 @@ export default function Dashboard() {
     );
   };
 
-  /* ─── Security Audit Tab ─── */
+  // --- This section shows any security issues ---
   const renderSecurity = () => (
     <div className="flex flex-col gap-8 animate-fade-in">
       <div className="bg-[#151b23] border border-white/5 rounded-xl p-8 shadow-xl">
@@ -392,7 +393,7 @@ export default function Dashboard() {
     </div>
   );
 
-  /* ─── AI Insights Tab ─── */
+  // --- This section shows recommendations from the AI ---
   const renderAI = () => {
     const features = aiInsights?.aiRecommendations || [];
     const future = aiInsights?.futureScope || [];
@@ -463,7 +464,7 @@ export default function Dashboard() {
     );
   };
 
-  /* ─── Red Flags Tab ─── */
+  // --- This section shows critical problems ---
   const renderRedFlags = () => (
     <div className="flex flex-col gap-8 animate-fade-in">
       {aiInsights?.redFlags?.length > 0 ? (

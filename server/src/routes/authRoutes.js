@@ -1,3 +1,6 @@
+/**
+ * Connects authentication API URLs to the functions that handle login and registration.
+ */
 import express  from 'express';
 const router = express.Router();
 import { register, login } from '../controllers/authController.js';

@@ -21,7 +21,7 @@ export default function AnalysisForm() {
   const [renderLoading, setRenderLoading] = useState(false);
   const [isFadingOut, setIsFadingOut] = useState(false);
 
-  // Mock progress simulation
+  // Make the loading steps appear one by one to show progress
   useEffect(() => {
     if (loading) {
       setRenderLoading(true);
@@ -75,7 +75,7 @@ export default function AnalysisForm() {
 
   const handleCancel = () => {
     setLoading(false);
-    // In a real app we would abort the fetch
+    // Stop the loading animation if the user cancels
   };
 
   return (

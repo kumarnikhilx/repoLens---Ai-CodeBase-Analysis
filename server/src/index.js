@@ -1,5 +1,5 @@
 /**
- * Responsibility: Main entry point for the Express server.
+ * Starts the backend server and connects all the different parts of the application.
  */
 
 import 'dotenv/config';

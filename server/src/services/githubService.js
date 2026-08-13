@@ -1,5 +1,6 @@
 /**
- * Responsibility: Provide GitHub repository data using the GitHub REST API and raw.githubusercontent.
+ * Connects to GitHub and gets repository information.
+ * This keeps GitHub API logic separate from the rest of the application.
  */
 
 const getHeaders = () => {
@@ -11,7 +12,7 @@ const getHeaders = () => {
 };
 
 /**
- * Check if repo exists and get default branch via GitHub API.
+ * Checks if the repository exists on GitHub and finds the main branch name.
  */
 const checkRepoExists = async (owner, repo) => {
   try {
@@ -30,8 +31,8 @@ const checkRepoExists = async (owner, repo) => {
 };
 
 /**
- * Fetches the repository tree recursively using GitHub API.
- * We return { tree, tempDirPath: null } to maintain compatibility with the pipeline state.
+ * Gets the repository tree from GitHub.
+ * The tree contains the list of all files and folders in the repository.
  */
 const fetchRepoTree = async (owner, repo, defaultBranch = 'main') => {
   try {
@@ -48,7 +49,7 @@ const fetchRepoTree = async (owner, repo, defaultBranch = 'main') => {
       console.warn(`[GitHub API] Warning: Tree for ${owner}/${repo} was truncated.`);
     }
     
-    // Map to match the expected format { path, type: 'blob' | 'tree' }
+    // Make sure the data matches the format we expect
     const tree = data.tree.map(item => ({
       path: item.path,
       type: item.type // 'blob' or 'tree'
@@ -61,7 +62,7 @@ const fetchRepoTree = async (owner, repo, defaultBranch = 'main') => {
 };
 
 /**
- * Fetches README content from raw.githubusercontent.com
+ * Downloads the text inside the README file.
  */
 const fetchReadmeContent = async (owner, repo, defaultBranch = 'main') => {
   const possibleNames = ['README.md', 'readme.md', 'Readme.md', 'README', 'README.txt'];
@@ -69,10 +70,7 @@ const fetchReadmeContent = async (owner, repo, defaultBranch = 'main') => {
   for (const name of possibleNames) {
     const url = `https://raw.githubusercontent.com/${owner}/${repo}/${defaultBranch}/${name}`;
     try {
-      // Using GitHub token for raw content requires different headers, 
-      // but raw.githubusercontent is public for public repos, so we skip auth here for simplicity,
-      // or optionally pass headers if it's a private repo. 
-      // We will pass the token if available to support private repos.
+      // Add the GitHub token if the user provided one, so we can access private repositories.
       const headers = process.env.GITHUB_TOKEN ? { 'Authorization': `token ${process.env.GITHUB_TOKEN}` } : {};
       
       const response = await fetch(url, { headers });
@@ -88,7 +86,7 @@ const fetchReadmeContent = async (owner, repo, defaultBranch = 'main') => {
 };
 
 /**
- * Fetches file content from raw.githubusercontent.com
+ * Downloads the code inside a specific file from GitHub.
  */
 const fetchFileContent = async (owner, repo, filePath, defaultBranch = 'main') => {
   const url = `https://raw.githubusercontent.com/${owner}/${repo}/${defaultBranch}/${filePath}`;

@@ -1,5 +1,5 @@
 /**
- * Responsibility: Map REST HTTP verbs and paths to controller functions.
+ * Connects API URLs (like /api/v1/analysis) to the functions that handle them.
  */
 
 import express  from 'express';
@@ -16,16 +16,16 @@ import { validateRepoUrl } from '../middlewares/validateRequest.js';
 import { analysisLimiter } from '../middlewares/rateLimiter.js';
 import { optionalAuth, requireAuth } from '../middlewares/authMiddleware.js';
 
-// POST /api/v1/analysis - Analyze a GitHub repo (optional auth)
+// Creates a new repository analysis.
 router.post('/', validateRepoUrl, analysisLimiter, optionalAuth, createAnalysis);
 
-// GET /api/v1/analysis - Get history (requires auth)
+// Gets all past analyses for the user.
 router.get('/', requireAuth, getAnalyses);
 
-// GET /api/v1/analysis/:id - Get a specific analysis (requires auth)
+// Gets the details for one specific analysis.
 router.get('/:id', requireAuth, getAnalysisById);
 
-// DELETE /api/v1/analysis/:id - Delete a specific analysis (requires auth)
+// Deletes one specific analysis.
 router.delete('/:id', requireAuth, deleteAnalysis);
 
 export default router;

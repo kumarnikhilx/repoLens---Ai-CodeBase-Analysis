@@ -1,27 +1,22 @@
 /**
- * Responsibility: Handle HTTP requests for the Analysis resource.
- * 
- * Controllers parse the request, call the appropriate service (our LangGraph),
- * and format the HTTP response.
+ * Handles the analysis requests from the frontend.
+ * It takes the URL, starts the analysis, and sends the result back to the user.
  */
 
 import { runAnalysisPipeline } from '../services/langgraphPipeline.js';
 import Analysis from '../models/Analysis.js';
 
 /**
- * @desc    Submit a GitHub URL for analysis
- * @route   POST /api/v1/analysis
- * @access  Public (optional auth — saves to DB only if logged in)
+ * Starts a new analysis for a given GitHub URL.
  */
 const createAnalysis = async (req, res, next) => {
   try {
     const { url } = req.body;
     
-    // The validation middleware already ensures 'url' is formatted correctly.
-    // Run the LangGraph pipeline
+    // Start the process that downloads and analyzes the repository
     const resultState = await runAnalysisPipeline(url);
     
-    // Check if the graph aborted early due to an error
+    // Stop if there was an error during the analysis
     if (resultState.error) {
       res.status(400); // 400 Bad Request
       throw new Error(resultState.error);
@@ -30,7 +25,7 @@ const createAnalysis = async (req, res, next) => {
     const { owner, repo, metrics, analysisResult } = resultState;
     const aiInsights = analysisResult;
 
-    // Debug: log endpoint count at controller level
+    // Log how many endpoints were found
     const storedCount = aiInsights?.api?.groups?.reduce((s, g) => s + (g.endpoints?.length || 0), 0) ?? 0;
     console.log(`[RepoLens] Endpoints reaching controller: ${storedCount} (totalDetected=${aiInsights?.api?.totalDetected})`);
 
@@ -52,14 +47,12 @@ const createAnalysis = async (req, res, next) => {
     });
 
   } catch (error) {
-    next(error); // Passes the error to our centralized errorHandler
+    next(error); // Send the error to our error handler
   }
 };
 
 /**
- * @desc    Get all analyses (history) for the logged-in user
- * @route   GET /api/v1/analysis
- * @access  Private
+ * Gets a list of all past analyses for the user who is logged in.
  */
 const getAnalyses = async (req, res, next) => {
   try {
@@ -78,9 +71,7 @@ const getAnalyses = async (req, res, next) => {
 };
 
 /**
- * @desc    Get a single analysis by ID
- * @route   GET /api/v1/analysis/:id
- * @access  Private
+ * Gets the details of a specific past analysis.
  */
 const getAnalysisById = async (req, res, next) => {
   try {
@@ -101,9 +92,7 @@ const getAnalysisById = async (req, res, next) => {
 };
 
 /**
- * @desc    Delete an analysis
- * @route   DELETE /api/v1/analysis/:id
- * @access  Private
+ * Deletes a specific past analysis from the database.
  */
 const deleteAnalysis = async (req, res, next) => {
   try {

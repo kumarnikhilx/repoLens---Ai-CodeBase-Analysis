@@ -11,19 +11,19 @@ const extractUser = async (req) => {
   return null;
 };
 
-// Validates token but does NOT throw error if missing (for anonymous access)
+// Checks if the user is logged in, but still allows them to continue if they are not.
 const optionalAuth = async (req, res, next) => {
   try {
     req.user = await extractUser(req);
     next();
   } catch (error) {
-    // If token is invalid, just set user to null
+    // If the token doesn't work, just pretend there is no user logged in
     req.user = null;
     next();
   }
 };
 
-// Validates token and throws error if missing
+// Checks whether the user is logged in before allowing access to this protected route.
 const requireAuth = async (req, res, next) => {
   try {
     const user = await extractUser(req);

@@ -1,8 +1,6 @@
 /**
- * Responsibility: Centralized error handling for the Express app.
- * 
- * Instead of having try/catch blocks with varying JSON error formats scattered 
- * across controllers, all unhandled errors funnel through here.
+ * Show a friendly error message instead of exposing the technical server error to the user.
+ * All errors go through this file before being sent to the frontend.
  */
 
 const errorHandler = (err, req, res, next) => {
@@ -18,7 +16,7 @@ const errorHandler = (err, req, res, next) => {
     cleanMessage = 'Unable to connect to the server. Please check your connection.';
   }
 
-  // If the status code is still 200, something broke unexpectedly, so default to 500
+  // If we don't know the error type, assume it's a general server problem
   const statusCode = res.statusCode === 200 ? 500 : res.statusCode;
   
   res.status(statusCode).json({

@@ -1,5 +1,5 @@
 /**
- * Responsibility: Manage the MongoDB connection via Mongoose.
+ * Connects the server to our MongoDB database.
  */
 
 import mongoose  from 'mongoose';

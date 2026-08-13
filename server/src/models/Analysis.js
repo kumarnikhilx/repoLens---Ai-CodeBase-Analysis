@@ -1,5 +1,5 @@
 /**
- * Responsibility: Define the MongoDB schema for storing repository analysis results.
+ * Defines what an analysis looks like when we save it in the database.
  */
 
 import mongoose from 'mongoose';
@@ -23,7 +23,7 @@ const analysisSchema = new mongoose.Schema({
     required: true,
   },
   
-  // Programmatically calculated metrics
+  // File counts calculated by our code
   metrics: {
     sourceFiles: Number,
     frontendFiles: Number,
@@ -38,7 +38,7 @@ const analysisSchema = new mongoose.Schema({
     hooks: Number,
   },
   
-  // The massive AI-generated insights object (stored flexibly)
+  // The complete analysis returned by the AI
   aiInsights: {
     type: mongoose.Schema.Types.Mixed,
     default: {}

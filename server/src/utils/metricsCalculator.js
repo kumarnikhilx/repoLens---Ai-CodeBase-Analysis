@@ -1,5 +1,6 @@
 /**
- * Responsibility: Calculate concrete, explainable metrics based on a repository tree.
+ * Counts the number of different types of files in the repository.
+ * This helps us understand what the project is made of.
  */
 
 const calculateMetrics = (relevantFiles) => {
@@ -20,7 +21,7 @@ const calculateMetrics = (relevantFiles) => {
   for (const path of relevantFiles) {
     const lowerPath = path.toLowerCase();
 
-    // Frontend vs Backend estimation
+    // Guess if the file belongs to the frontend or backend
     if (lowerPath.includes('/client/') || lowerPath.startsWith('client/') || lowerPath.includes('/frontend/') || lowerPath.startsWith('frontend/') || lowerPath.includes('/components/')) {
       metrics.frontendFiles++;
     }
@@ -28,7 +29,7 @@ const calculateMetrics = (relevantFiles) => {
       metrics.backendFiles++;
     }
 
-    // Specific architectural components
+    // Count specific types of code files (like tests, controllers, models)
     if (lowerPath.includes('test') || lowerPath.endsWith('.test.js') || lowerPath.endsWith('.test.jsx') || lowerPath.endsWith('.test.ts') || lowerPath.endsWith('.spec.js')) {
       metrics.testFiles++;
     }

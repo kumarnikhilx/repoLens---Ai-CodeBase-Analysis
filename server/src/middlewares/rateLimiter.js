@@ -1,13 +1,11 @@
 /**
- * Responsibility: Prevent abuse of costly AI/GitHub endpoints.
- * 
- * We use express-rate-limit to stop users from spamming the analysis endpoint,
- * which protects our API quotas.
+ * Stops users from requesting too many analyses at once.
+ * This prevents our server and external APIs from getting overloaded.
  */
 
 import rateLimit  from 'express-rate-limit';
 
-// Limit each IP to 10 requests per 15 minutes for the analysis endpoint
+// Only allow 10 requests every 15 minutes for a single user
 const analysisLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 10,
@@ -15,8 +13,8 @@ const analysisLimiter = rateLimit({
     error: 'Too many requests',
     message: 'You have exceeded the 10 requests in 15 minutes limit! Please try again later.'
   },
-  standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
-  legacyHeaders: false, // Disable the `X-RateLimit-*` headers
+  standardHeaders: true, // Send modern rate limit info
+  legacyHeaders: false, // Hide old rate limit info
 });
 
 export { analysisLimiter };

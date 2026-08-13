@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 
-// ─── Method badge colors ───────────────────────────────────────
+// Colors for different types of API requests (like GET or POST)
 const METHOD_COLORS = {
   GET:     { bg: 'rgba(0,229,160,0.12)',  text: '#00e5a0', border: 'rgba(0,229,160,0.3)' },
   POST:    { bg: 'rgba(45,126,255,0.12)', text: '#60a5fa', border: 'rgba(45,126,255,0.3)' },

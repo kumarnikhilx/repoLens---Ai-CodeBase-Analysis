@@ -1,14 +1,12 @@
 /**
- * Responsibility: Express middleware to validate incoming request bodies.
- * 
- * Middleware is a function that runs *before* the request reaches our controller.
- * If the input is invalid, we return a 400 (Bad Request) here and stop the request chain.
+ * Checks the data sent by the user before processing the request.
+ * If the data is wrong, it stops the request and sends an error.
  */
 
 import { isValidGithubRepoUrl } from '../utils/githubUrlValidator.js';
 
 /**
- * Middleware to ensure the incoming request has a valid GitHub URL in the body.
+ * Makes sure the user provided a correct GitHub link.
  */
 const validateRepoUrl = (req, res, next) => {
   const { url } = req.body;
@@ -27,7 +25,7 @@ const validateRepoUrl = (req, res, next) => {
     });
   }
 
-  // If valid, pass control to the next function (the controller)
+  // If the link is good, move on to the next step
   next();
 };
 

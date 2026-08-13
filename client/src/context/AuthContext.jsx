@@ -1,3 +1,7 @@
+/**
+ * Keeps track of whether the user is logged in or not.
+ * It provides the user's information to any part of the app that needs it.
+ */
 import React, { createContext, useState, useEffect, useContext } from 'react';
 import { apiClient } from '../utils/apiClient';
 

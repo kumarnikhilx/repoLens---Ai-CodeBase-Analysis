@@ -1,5 +1,6 @@
 /**
- * Responsibility: Orchestrate the entire AI analysis pipeline using LangGraph.
+ * Connects the different analysis steps together.
+ * This runs the entire process from getting the GitHub URL to returning the final AI analysis.
  */
 
 import { StateGraph, Annotation, END, START } from '@langchain/langgraph';
@@ -10,7 +11,7 @@ import { calculateMetrics } from '../utils/metricsCalculator.js';
 import { prioritizeFiles } from '../utils/fileFilter.js';
 import { detectApiRoutes, formatInventoryForLLM } from '../utils/apiRouteDetector.js';
 
-// 1. Define the shape of our State (the memory box passed between nodes)
+// 1. Set up the memory object that holds data as it moves through the pipeline
 const AnalysisState = Annotation.Root({
   url: Annotation(),
   owner: Annotation(),
@@ -22,14 +23,14 @@ const AnalysisState = Annotation.Root({
   analysisResult: Annotation(),
   metrics: Annotation(),
   error: Annotation(),
-  tempDirPath: Annotation(), // Keeping for state shape backwards compatibility
+  tempDirPath: Annotation(), // Kept so older code doesn't break
   timings: Annotation({
     reducer: (state, update) => ({ ...state, ...update }),
     default: () => ({})
   }),
 });
 
-// 2. Define the Nodes
+// 2. Define the individual steps of the analysis pipeline
 const validateUrl = (state) => {
   try {
     const info = extractRepoInfo(state.url);
@@ -67,7 +68,8 @@ const computeMetrics = (state) => {
   if (state.error) return {};
   try {
     const startFilter = Date.now();
-    // maxFiles=50 for Gemini context; API route files are always included regardless
+    // We limit the number of files to 50 so we don't send too much data to the AI.
+    // However, we always include all API route files to make sure we find all endpoints.
     const { relevantFiles, filesToFetch } = prioritizeFiles(state.tree, 50);
     const filterDuration = Date.now() - startFilter;
     console.log(`[RepoLens] File filtering: ${filterDuration}ms`);
@@ -91,14 +93,14 @@ const filterAndFetchFiles = async (state) => {
     const fileContents = [];
     const apiRegex = /\/(?:routes?|controllers?|api|middlewares?)\/|(?:^|\/)(?:server|app|index|main)\.js$/i;
     
-    // Create a deduplicated set of paths to fetch
+    // Use a Set so we don't download the same file more than once
     const pathsToFetch = new Set(state.relevantFiles);
     
-    // Always try to fetch README first
+    // We need the README file first because it usually contains the best description of the project
     const readmeContent = await githubService.fetchReadmeContent(state.owner, state.repo, state.defaultBranch);
     if (readmeContent) {
       fileContents.push({ path: 'README.md', content: readmeContent });
-      // Remove any casing of readme from the remaining fetch list
+      // Remove other versions of README from the list so we don't fetch it twice
       pathsToFetch.forEach(p => {
         if (p.toLowerCase() === 'readme.md' || p.toLowerCase() === 'readme' || p.toLowerCase() === 'readme.txt') {
           pathsToFetch.delete(p);
@@ -109,7 +111,8 @@ const filterAndFetchFiles = async (state) => {
     const pathArray = Array.from(pathsToFetch);
     const CONCURRENCY_LIMIT = 10;
     
-    // Fetch remaining files in parallel chunks
+    // Get multiple files at the same time in small batches.
+    // This makes the download faster without hitting GitHub API limits.
     for (let i = 0; i < pathArray.length; i += CONCURRENCY_LIMIT) {
       const chunk = pathArray.slice(i, i + CONCURRENCY_LIMIT);
       const promises = chunk.map(async (path) => {
@@ -118,8 +121,8 @@ const filterAndFetchFiles = async (state) => {
           const isRouteFile = apiRegex.test(path);
           let finalContent = content;
           
-          // DO NOT truncate route/controller files to preserve all API definitions.
-          // Apply a limit only to non-route files to save Gemini tokens.
+          // We keep the full content for route files so we don't miss any API endpoints.
+          // For other files, we cut off the content at 5000 characters to save AI tokens.
           if (!isRouteFile) {
             const limit = 5000;
             if (content.length > limit) {
@@ -180,9 +183,9 @@ const analyzeWithGemini = async (state) => {
     const geminiDuration = Date.now() - startGemini;
     console.log(`[RepoLens] Gemini: ${geminiDuration}ms`);
 
-    // --- SAFETY NET: Guarantee all raw endpoints appear in the final result ---
+    // --- SAFETY CHECK: Make sure the AI didn't remove any endpoints ---
 
-    // Build a lookup of all endpoints Gemini placed into groups (keyed by METHOD+PATH)
+    // Create a dictionary of the endpoints returned by the AI
     const geminiLookup = {};
     if (analysisResult.api?.groups) {
       for (const group of analysisResult.api.groups) {
@@ -194,17 +197,17 @@ const analyzeWithGemini = async (state) => {
     }
     console.log(`[RepoLens] Gemini returned ${Object.keys(geminiLookup).length} endpoints across groups`);
 
-    // Build a set of all raw endpoint keys
+    // Create a list of the exact endpoints we found in the code
     const rawKeys = new Set(rawEndpoints.map(ep => `${ep.method} ${ep.path}`));
 
-    // Any raw endpoint Gemini dropped must be added back to an "Other" group
+    // If the AI forgot to include an endpoint, we add it back manually
     const droppedEndpoints = rawEndpoints.filter(ep => !geminiLookup[`${ep.method} ${ep.path}`]);
     if (droppedEndpoints.length > 0) {
       console.warn(`[RepoLens] Gemini dropped ${droppedEndpoints.length} endpoints — adding them back:`);
       droppedEndpoints.forEach(ep => console.warn(`[RepoLens]   DROPPED: ${ep.method} ${ep.path}`));
     }
 
-    // Ensure all Gemini group endpoints actually exist in the raw list (prevent hallucinations)
+    // Remove any fake endpoints that the AI might have invented
     if (analysisResult.api?.groups) {
       for (const group of analysisResult.api.groups) {
         const before = (group.endpoints || []).length;
@@ -212,11 +215,11 @@ const analyzeWithGemini = async (state) => {
         const removed = before - group.endpoints.length;
         if (removed > 0) console.warn(`[RepoLens] Removed ${removed} hallucinated endpoints from group "${group.title}"`);
       }
-      // Remove empty groups
+      // Delete any groups that have no endpoints left
       analysisResult.api.groups = analysisResult.api.groups.filter(g => g.endpoints.length > 0);
     }
 
-    // Add dropped endpoints back into an "Other" group
+    // Put all the missed endpoints into a general group
     if (droppedEndpoints.length > 0) {
       if (!analysisResult.api) analysisResult.api = { groups: [], totalDetected: 0 };
       if (!analysisResult.api.groups) analysisResult.api.groups = [];
@@ -231,7 +234,7 @@ const analyzeWithGemini = async (state) => {
       });
     }
 
-    // Recalculate totalDetected deterministically
+    // Count the final number of endpoints accurately
     const totalDetected = (analysisResult.api?.groups || []).reduce((sum, g) => sum + (g.endpoints || []).length, 0);
     analysisResult.api.totalDetected = totalDetected;
     console.log(`[RepoLens] Final totalDetected: ${totalDetected} (raw was ${rawEndpoints.length})`);
@@ -242,13 +245,13 @@ const analyzeWithGemini = async (state) => {
   }
 };
 
-// 3. Define Conditional Routing
+// 3. Decide what step to run next
 const shouldContinue = (state) => {
-  if (state.error) return END; // Abort gracefully
+  if (state.error) return END; // Stop if there is an error
   return "next";
 };
 
-// 4. Build the Graph
+// 4. Connect all the steps together into a complete pipeline
 const builder = new StateGraph(AnalysisState)
   .addNode("validateUrl", validateUrl)
   .addNode("checkRepoExists", checkRepoExists)
@@ -257,7 +260,7 @@ const builder = new StateGraph(AnalysisState)
   .addNode("filterAndFetchFiles", filterAndFetchFiles)
   .addNode("analyzeWithGemini", analyzeWithGemini)
 
-  // Wire up the edges
+  // Connect the steps so they run in order
   .addEdge(START, "validateUrl")
   .addConditionalEdges("validateUrl", shouldContinue, { next: "checkRepoExists", [END]: END })
   .addConditionalEdges("checkRepoExists", shouldContinue, { next: "fetchRepoTree", [END]: END })
@@ -266,11 +269,12 @@ const builder = new StateGraph(AnalysisState)
   .addConditionalEdges("filterAndFetchFiles", shouldContinue, { next: "analyzeWithGemini", [END]: END })
   .addEdge("analyzeWithGemini", END);
 
-// Compile into a runnable state machine
+// Turn our steps into a running process
 const pipelineGraph = builder.compile();
 
 /**
- * Entry function to run the full pipeline.
+ * Starts the repository analysis process.
+ * It takes a GitHub URL and returns the complete AI analysis.
  */
 const runAnalysisPipeline = async (url) => {
   const initialState = { url };

@@ -1,6 +1,6 @@
 /**
- * Responsibility:
- * Interface with Google's Gemini API for codebase analysis.
+ * Sends the repository information to Gemini for analysis.
+ * Gemini returns the structured analysis used by the dashboard.
  */
 
 import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
@@ -241,7 +241,7 @@ ${analysisContext.files.map(f => `--- FILE: ${f.path} ---\n${f.content}\n`).join
       }
 
       console.log(`[Gemini] Analysis completed successfully using ${modelName}`);
-      // Debug: count endpoints Gemini returned
+      // Count how many endpoints the AI returned
       const geminiGroupCount = result?.api?.groups?.reduce((s, g) => s + (g.endpoints?.length || 0), 0) ?? 0;
       console.log(`[Gemini] Endpoints returned in groups: ${geminiGroupCount}`);
       return result;
@@ -256,7 +256,7 @@ ${analysisContext.files.map(f => `--- FILE: ${f.path} ---\n${f.content}\n`).join
         continue;
       }
 
-      // Do not retry 400, 401, 403, 404, or after exhausting retries
+      // Stop trying if the error is not a rate limit, or if we have tried too many times
       console.error(`[Gemini] Error with model "${modelName}": ${err.message}`);
       break;
     }

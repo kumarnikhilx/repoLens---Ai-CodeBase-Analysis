@@ -33,7 +33,7 @@ export default function MermaidDiagram({ chart }) {
 
     const render = async () => {
       try {
-        // Generate unique ID for every render attempt to avoid collision in strict mode
+        // Create a unique name for the diagram so it doesn't conflict with others
         const id = `mermaid-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
         
         let cleanChart = chart || '';

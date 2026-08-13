@@ -1,5 +1,5 @@
 /**
- * Responsibility: Filter out noise and prioritize important files from the GitHub tree.
+ * Ignores unneeded files and picks the most important ones to analyze.
  */
 
 const IGNORE_PATTERNS = [
@@ -29,7 +29,7 @@ const IGNORE_EXTENSIONS = [
   '.pyc'
 ];
 
-// Files to always fetch content for (High priority)
+// Files that are very important for understanding the project
 const HIGH_PRIORITY_FILES = [
   'package.json',
   'requirements.txt',
@@ -52,7 +52,7 @@ const HIGH_PRIORITY_FILES = [
 ];
 
 /**
- * Checks if a file path should be ignored.
+ * Returns true if the file is not useful for code analysis (like images or build files).
  */
 const shouldIgnore = (path) => {
   // Check patterns
@@ -66,7 +66,7 @@ const shouldIgnore = (path) => {
     return true;
   }
 
-  // Ignore lockfiles except if we really need them, but usually they are too large
+  // Ignore lockfiles because they are too large and not needed for this analysis
   if (lowerPath.endsWith('package-lock.json') || lowerPath.endsWith('yarn.lock') || lowerPath.endsWith('pnpm-lock.yaml')) {
     return true;
   }
@@ -75,18 +75,15 @@ const shouldIgnore = (path) => {
 };
 
 /**
- * Prioritizes the repository tree into lists for fetching.
- * We only want to fetch the contents of a subset of files to save Gemini tokens.
- * @param {Array} tree - The repository tree from GitHub
- * @param {number} maxFiles - Maximum number of files to fetch contents for
- * @returns {Object} { relevantFiles (list of all non-ignored files), filesToFetch (subset to fetch contents) }
+ * Sorts the files to decide which ones are most important to read.
+ * We only read a small number of files so we don't send too much data to the AI.
  */
 const prioritizeFiles = (tree, maxFiles = 30) => {
-  const files = tree.filter(item => item.type === 'blob'); // Only files, not dirs
+  const files = tree.filter(item => item.type === 'blob'); // Only keep files, ignore folders
   
   const relevantFiles = files.filter(file => !shouldIgnore(file.path));
 
-  // Sort: High priority exact matches first, then important directories (src/routes, src/controllers, etc)
+  // Put the most important files at the top of the list
   const sortedFiles = [...relevantFiles].sort((a, b) => {
     const aName = a.path.split('/').pop();
     const bName = b.path.split('/').pop();
@@ -97,7 +94,7 @@ const prioritizeFiles = (tree, maxFiles = 30) => {
     if (aHigh && !bHigh) return -1;
     if (!aHigh && bHigh) return 1;
     
-    // Prioritize routing, controllers, models, components
+    // Files related to routes, controllers, or models are very important
     const importantDirs = ['route', 'controller', 'model', 'service', 'component', 'schema', 'api'];
     const aImportant = importantDirs.some(dir => a.path.toLowerCase().includes(dir));
     const bImportant = importantDirs.some(dir => b.path.toLowerCase().includes(dir));
@@ -105,7 +102,7 @@ const prioritizeFiles = (tree, maxFiles = 30) => {
     if (aImportant && !bImportant) return -1;
     if (!aImportant && bImportant) return 1;
 
-    // Finally, prefer root files over deeply nested files
+    // Files in the main folder are more important than files hidden deep inside folders
     const aDepth = (a.path.match(/\//g) || []).length;
     const bDepth = (b.path.match(/\//g) || []).length;
     
@@ -116,14 +113,14 @@ const prioritizeFiles = (tree, maxFiles = 30) => {
 
   const filesToFetch = new Set();
 
-  // 1. Add all API-related files unconditionally (to guarantee deterministic API route detection)
+  // 1. Always include API route files so we can find all the endpoints
   sortedFiles.forEach(f => {
     if (apiRegex.test(f.path)) {
       filesToFetch.add(f.path);
     }
   });
 
-  // 2. Fill the remaining spots up to maxFiles with other top-priority files
+  // 2. Fill the rest of the list with other important files, up to the maximum limit
   for (const f of sortedFiles) {
     if (filesToFetch.size >= maxFiles && !apiRegex.test(f.path)) {
       continue;
