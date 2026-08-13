@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams, Link, useLocation } from 'react-router-dom';
+import { useParams, useLocation } from 'react-router-dom';
 import { apiClient } from '../utils/apiClient';
 import MermaidDiagram from '../components/MermaidDiagram';
 import ApiEndpoints from '../components/ApiEndpoints';
@@ -295,9 +295,25 @@ export default function Dashboard() {
   );
 
   /* ─── Database Flow Tab ─── */
-  const renderDB = () => (
-    <div className="flex flex-col gap-8 animate-fade-in">
-      {aiInsights?.database && (
+  const renderDB = () => {
+    if (!aiInsights?.database || !aiInsights.database.technology || aiInsights.database.technology.toLowerCase() === 'none') {
+      return (
+        <div className="flex flex-col gap-8 animate-fade-in">
+          <div className="bg-[#151b23] border border-white/5 rounded-xl p-8 shadow-xl">
+            <h2 className="text-xl font-extrabold text-white mb-6 flex items-center gap-3"><span className="text-2xl">🗄</span> Database Flow</h2>
+            <div className="bg-white/5 p-5 rounded-lg border border-white/10 flex flex-col gap-2">
+               <div className="font-extrabold text-white text-[15px]">No database detected</div>
+               <div className="text-[14.5px] text-slate-300 font-medium">
+                 No database implementation was detected in the analyzed repository.
+               </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="flex flex-col gap-8 animate-fade-in">
         <div className="bg-[#151b23] border border-white/5 rounded-xl p-8 shadow-xl">
           <h2 className="text-xl font-extrabold text-white mb-6 flex items-center gap-3"><span className="text-2xl">🗄</span> Database: <span className="text-emerald-400">{aiInsights.database.technology}</span></h2>
           {aiInsights.database.models?.length > 0 && (
@@ -312,15 +328,25 @@ export default function Dashboard() {
               {aiInsights.database.relationships.map((r, i) => <li key={i} className="text-[14.5px] text-slate-300 font-medium list-disc marker:text-emerald-500/50">{r}</li>)}
             </ul>
           )}
-          {aiInsights.database.erDiagram && (
+          
+          {aiInsights.database.erDiagram ? (
             <div className="bg-white/5 p-4 rounded-lg border border-white/10 overflow-hidden mt-4">
               <MermaidDiagram chart={aiInsights.database.erDiagram} />
             </div>
+          ) : (
+            <div className="bg-white/5 p-5 rounded-lg border border-white/10 flex flex-col gap-2 mt-4">
+               <div className="font-extrabold text-white text-[15px] flex items-center gap-2">
+                 <span className="text-blue-400">ⓘ</span> Not enough data available
+               </div>
+               <div className="text-[14.5px] text-slate-300 font-medium">
+                 There is not enough information in this repository to generate a reliable database flow.
+               </div>
+            </div>
           )}
         </div>
-      )}
-    </div>
-  );
+      </div>
+    );
+  };
 
   /* ─── Security Audit Tab ─── */
   const renderSecurity = () => (

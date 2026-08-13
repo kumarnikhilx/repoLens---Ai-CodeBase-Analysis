@@ -9,7 +9,6 @@ import { analyzeReadme } from './geminiService.js';
 import { calculateMetrics } from '../utils/metricsCalculator.js';
 import { prioritizeFiles } from '../utils/fileFilter.js';
 import { detectApiRoutes, formatInventoryForLLM } from '../utils/apiRouteDetector.js';
-import fs from 'fs';
 
 // 1. Define the shape of our State (the memory box passed between nodes)
 const AnalysisState = Annotation.Root({
@@ -23,7 +22,11 @@ const AnalysisState = Annotation.Root({
   analysisResult: Annotation(),
   metrics: Annotation(),
   error: Annotation(),
-  tempDirPath: Annotation(),
+  tempDirPath: Annotation(), // Keeping for state shape backwards compatibility
+  timings: Annotation({
+    reducer: (state, update) => ({ ...state, ...update }),
+    default: () => ({})
+  }),
 });
 
 // 2. Define the Nodes
@@ -50,8 +53,11 @@ const checkRepoExists = async (state) => {
 const fetchRepoTree = async (state) => {
   if (state.error) return {};
   try {
+    const start = Date.now();
     const { tree, tempDirPath } = await githubService.fetchRepoTree(state.owner, state.repo, state.defaultBranch);
-    return { tree, tempDirPath };
+    const duration = Date.now() - start;
+    console.log(`[RepoLens] Tree fetch: ${duration}ms`);
+    return { tree, tempDirPath, timings: { treeFetch: duration } };
   } catch (err) {
     return { error: err.message };
   }
@@ -60,11 +66,19 @@ const fetchRepoTree = async (state) => {
 const computeMetrics = (state) => {
   if (state.error) return {};
   try {
+    const startFilter = Date.now();
     // maxFiles=50 for Gemini context; API route files are always included regardless
     const { relevantFiles, filesToFetch } = prioritizeFiles(state.tree, 50);
+    const filterDuration = Date.now() - startFilter;
+    console.log(`[RepoLens] File filtering: ${filterDuration}ms`);
+
+    const startMetrics = Date.now();
     const metrics = calculateMetrics(relevantFiles);
+    const metricsDuration = Date.now() - startMetrics;
+    console.log(`[RepoLens] Metrics: ${metricsDuration}ms`);
+
     console.log(`[RepoLens] Repository files: ${state.tree.length}, After filter: ${relevantFiles.length}, Queued to fetch: ${filesToFetch.length}`);
-    return { relevantFiles: filesToFetch, metrics };
+    return { relevantFiles: filesToFetch, metrics, timings: { filter: filterDuration, metrics: metricsDuration } };
   } catch (err) {
     return { error: `Metrics Error: ${err.message}` };
   }
@@ -73,35 +87,64 @@ const computeMetrics = (state) => {
 const filterAndFetchFiles = async (state) => {
   if (state.error) return {};
   try {
+    const startFetch = Date.now();
     const fileContents = [];
     const apiRegex = /\/(?:routes?|controllers?|api|middlewares?)\/|(?:^|\/)(?:server|app|index|main)\.js$/i;
     
+    // Create a deduplicated set of paths to fetch
+    const pathsToFetch = new Set(state.relevantFiles);
+    
     // Always try to fetch README first
-    const readmeContent = await githubService.fetchReadmeContent(state.owner, state.repo, state.tempDirPath);
+    const readmeContent = await githubService.fetchReadmeContent(state.owner, state.repo, state.defaultBranch);
     if (readmeContent) {
       fileContents.push({ path: 'README.md', content: readmeContent });
+      // Remove any casing of readme from the remaining fetch list
+      pathsToFetch.forEach(p => {
+        if (p.toLowerCase() === 'readme.md' || p.toLowerCase() === 'readme' || p.toLowerCase() === 'readme.txt') {
+          pathsToFetch.delete(p);
+        }
+      });
     }
 
-    // Fetch the high priority files
-    for (const path of state.relevantFiles) {
-      if (path.toLowerCase() === 'readme.md') continue; // Already fetched
+    const pathArray = Array.from(pathsToFetch);
+    const CONCURRENCY_LIMIT = 10;
+    
+    // Fetch remaining files in parallel chunks
+    for (let i = 0; i < pathArray.length; i += CONCURRENCY_LIMIT) {
+      const chunk = pathArray.slice(i, i + CONCURRENCY_LIMIT);
+      const promises = chunk.map(async (path) => {
+        const content = await githubService.fetchFileContent(state.owner, state.repo, path, state.defaultBranch);
+        if (content) {
+          const isRouteFile = apiRegex.test(path);
+          let finalContent = content;
+          
+          // DO NOT truncate route/controller files to preserve all API definitions.
+          // Apply a limit only to non-route files to save Gemini tokens.
+          if (!isRouteFile) {
+            const limit = 5000;
+            if (content.length > limit) {
+              finalContent = content.substring(0, limit) + '\n...[TRUNCATED]';
+            }
+          }
+          return { path, content: finalContent };
+        }
+        return null;
+      });
       
-      const content = await githubService.fetchFileContent(state.owner, state.repo, path, state.tempDirPath);
-      if (content) {
-        // Route/controller files get a much higher truncation limit (20k) to preserve all routes.
-        // Other files use 5000 chars to save Gemini tokens.
-        const isRouteFile = apiRegex.test(path);
-        const limit = isRouteFile ? 20000 : 5000;
-        const truncatedContent = content.length > limit ? content.substring(0, limit) + '\n...[TRUNCATED]' : content;
-        fileContents.push({ path, content: truncatedContent });
+      const results = await Promise.all(promises);
+      for (const res of results) {
+        if (res) fileContents.push(res);
       }
     }
+
+    const fetchDuration = Date.now() - startFetch;
+    console.log(`[RepoLens] File fetching: ${fetchDuration}ms`);
 
     const routeFiles = fileContents.filter(f => apiRegex.test(f.path));
     console.log(`[RepoLens] Route files fetched: ${routeFiles.length} (${routeFiles.map(f => f.path).join(', ')})`);
     console.log(`[RepoLens] Total files in context: ${fileContents.length}`);
 
-    return { fileContents };
+    return { fileContents, timings: { fetch: fetchDuration } };
   } catch (err) {
     return { error: err.message };
   }
@@ -110,10 +153,15 @@ const filterAndFetchFiles = async (state) => {
 const analyzeWithGemini = async (state) => {
   if (state.error) return {};
   try {
+    const startEndpoint = Date.now();
     const rawEndpoints = detectApiRoutes(state.fileContents);
+    const endpointDuration = Date.now() - startEndpoint;
+    console.log(`[RepoLens] Endpoint extraction: ${endpointDuration}ms`);
+
     console.log(`[RepoLens] Raw endpoints detected: ${rawEndpoints.length}`);
     rawEndpoints.forEach(ep => console.log(`[RepoLens]   ${ep.method} ${ep.path}`));
 
+    const startContext = Date.now();
     const analysisContext = {
       owner: state.owner,
       repo: state.repo,
@@ -122,8 +170,15 @@ const analyzeWithGemini = async (state) => {
       apiInventory: formatInventoryForLLM(rawEndpoints),
       rawEndpointCount: rawEndpoints.length
     };
+    const contextDuration = Date.now() - startContext;
+    console.log(`[RepoLens] Context preparation: ${contextDuration}ms`);
+
     console.log(`[RepoLens] Sending ${rawEndpoints.length} endpoints to Gemini for enrichment`);
+    
+    const startGemini = Date.now();
     const analysisResult = await analyzeReadme(analysisContext);
+    const geminiDuration = Date.now() - startGemini;
+    console.log(`[RepoLens] Gemini: ${geminiDuration}ms`);
 
     // --- SAFETY NET: Guarantee all raw endpoints appear in the final result ---
 
@@ -181,27 +236,15 @@ const analyzeWithGemini = async (state) => {
     analysisResult.api.totalDetected = totalDetected;
     console.log(`[RepoLens] Final totalDetected: ${totalDetected} (raw was ${rawEndpoints.length})`);
 
-    return { analysisResult };
+    return { analysisResult, timings: { endpoint: endpointDuration, context: contextDuration, gemini: geminiDuration } };
   } catch (err) {
     return { error: err.message };
   }
 };
 
-const cleanupTempDir = (state) => {
-  if (state.tempDirPath) {
-    try {
-      fs.rmSync(state.tempDirPath, { recursive: true, force: true });
-    } catch (err) {
-      console.error(`Failed to cleanup temp dir ${state.tempDirPath}:`, err);
-    }
-  }
-  return {};
-};
-
-
 // 3. Define Conditional Routing
 const shouldContinue = (state) => {
-  if (state.error) return "cleanupTempDir"; // Abort gracefully but cleanup first
+  if (state.error) return END; // Abort gracefully
   return "next";
 };
 
@@ -213,17 +256,15 @@ const builder = new StateGraph(AnalysisState)
   .addNode("computeMetrics", computeMetrics)
   .addNode("filterAndFetchFiles", filterAndFetchFiles)
   .addNode("analyzeWithGemini", analyzeWithGemini)
-  .addNode("cleanupTempDir", cleanupTempDir)
 
   // Wire up the edges
   .addEdge(START, "validateUrl")
-  .addConditionalEdges("validateUrl", shouldContinue, { next: "checkRepoExists", cleanupTempDir: "cleanupTempDir" })
-  .addConditionalEdges("checkRepoExists", shouldContinue, { next: "fetchRepoTree", cleanupTempDir: "cleanupTempDir" })
-  .addConditionalEdges("fetchRepoTree", shouldContinue, { next: "computeMetrics", cleanupTempDir: "cleanupTempDir" })
-  .addConditionalEdges("computeMetrics", shouldContinue, { next: "filterAndFetchFiles", cleanupTempDir: "cleanupTempDir" })
-  .addConditionalEdges("filterAndFetchFiles", shouldContinue, { next: "analyzeWithGemini", cleanupTempDir: "cleanupTempDir" })
-  .addConditionalEdges("analyzeWithGemini", shouldContinue, { next: "cleanupTempDir", cleanupTempDir: "cleanupTempDir" })
-  .addEdge("cleanupTempDir", END);
+  .addConditionalEdges("validateUrl", shouldContinue, { next: "checkRepoExists", [END]: END })
+  .addConditionalEdges("checkRepoExists", shouldContinue, { next: "fetchRepoTree", [END]: END })
+  .addConditionalEdges("fetchRepoTree", shouldContinue, { next: "computeMetrics", [END]: END })
+  .addConditionalEdges("computeMetrics", shouldContinue, { next: "filterAndFetchFiles", [END]: END })
+  .addConditionalEdges("filterAndFetchFiles", shouldContinue, { next: "analyzeWithGemini", [END]: END })
+  .addEdge("analyzeWithGemini", END);
 
 // Compile into a runnable state machine
 const pipelineGraph = builder.compile();

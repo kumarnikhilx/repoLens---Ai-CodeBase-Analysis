@@ -1,11 +1,20 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiClient } from '../utils/apiClient';
+import toast from 'react-hot-toast';
+
+// eslint-disable-next-line react-refresh/only-export-components
+const LoadingBullet = () => (
+  <div className="w-[24px] h-[24px] rounded-full p-[2.5px] bg-gradient-to-r from-blue-500 via-purple-500 to-pink-500 animate-pulse flex items-center justify-center z-10 shadow-lg shadow-purple-500/40 relative">
+    <div className="w-full h-full bg-[#0a0f19] rounded-full flex items-center justify-center">
+      <div className="w-2.5 h-2.5 rounded-full bg-gradient-to-r from-cyan-400 to-purple-500 animate-ping opacity-80" style={{ animationDuration: '0.8s' }}></div>
+    </div>
+  </div>
+);
 
 export default function AnalysisForm() {
   const [url, setUrl] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
   const [step, setStep] = useState(0); // 0 to 4
   const navigate = useNavigate();
 
@@ -45,9 +54,9 @@ export default function AnalysisForm() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError(null);
-    if (!url.trim()) { setError('Please enter a GitHub repository URL.'); return; }
-    if (!validateUrl(url)) { setError('Please enter a valid public GitHub repository URL (e.g., https://github.com/owner/repo).'); return; }
+    
+    if (!url.trim()) { toast.error('Please enter a GitHub repository URL.'); return; }
+    if (!validateUrl(url)) { toast.error('Please enter a valid public GitHub repository URL (e.g., https://github.com/owner/repo).'); return; }
     setLoading(true);
     try {
       const response = await apiClient.submitUrlForAnalysis(url);
@@ -59,7 +68,7 @@ export default function AnalysisForm() {
         }
       }
     } catch (err) {
-      setError(err.message || 'An error occurred during analysis.');
+      toast.error(err.message || 'An error occurred during analysis.');
       setLoading(false);
     }
   };
@@ -96,21 +105,6 @@ export default function AnalysisForm() {
             Analyze Repository →
           </button>
         </div>
-
-        {loading && (
-          <div className="w-full h-1.5 mt-3 rounded-full bg-white/5 overflow-hidden">
-            <div className="w-full h-full rounded-full bg-gradient-to-r from-blue-500 via-cyan-400 to-purple-500 bg-[length:200%_100%] animate-shimmer" />
-          </div>
-        )}
-
-        {error && (
-          <div className="flex items-center gap-2 px-4 py-3 rounded-lg bg-rose-500/10 border border-rose-500/25 text-rose-500 text-[14.5px] font-medium mt-4 animate-fade-slide-up" role="alert">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
-            </svg>
-            {error}
-          </div>
-        )}
       </form>
 
       {renderLoading && (
@@ -132,7 +126,7 @@ export default function AnalysisForm() {
                 {step > 0 ? (
                   <div className="w-[24px] h-[24px] rounded-full bg-blue-400 text-black flex items-center justify-center font-bold text-[12px] z-10 shadow-lg shadow-blue-500/30">✓</div>
                 ) : (
-                  <div className="w-[24px] h-[24px] rounded-full border-[3px] border-blue-400 flex items-center justify-center bg-transparent z-10 relative after:content-[''] after:w-2 after:h-2 after:rounded-full after:bg-blue-400 after:animate-pulse-glow shadow-lg shadow-blue-500/20"></div>
+                  <LoadingBullet />
                 )}
                 <div className="w-[2px] flex-1 bg-white/10 my-1.5 min-h-[44px]"></div>
               </div>
@@ -148,7 +142,7 @@ export default function AnalysisForm() {
                 {step > 1 ? (
                   <div className="w-[24px] h-[24px] rounded-full bg-blue-400 text-black flex items-center justify-center font-bold text-[12px] z-10 shadow-lg shadow-blue-500/30">✓</div>
                 ) : step === 1 ? (
-                  <div className="w-[24px] h-[24px] rounded-full border-[3px] border-blue-400 flex items-center justify-center bg-transparent z-10 relative after:content-[''] after:w-2 after:h-2 after:rounded-full after:bg-blue-400 after:animate-pulse-glow shadow-lg shadow-blue-500/20"></div>
+                  <LoadingBullet />
                 ) : (
                   <div className="w-[24px] h-[24px] rounded-full border-2 border-white/20 bg-transparent z-10"></div>
                 )}
@@ -166,7 +160,7 @@ export default function AnalysisForm() {
                 {step > 2 ? (
                   <div className="w-[24px] h-[24px] rounded-full bg-blue-400 text-black flex items-center justify-center font-bold text-[12px] z-10 shadow-lg shadow-blue-500/30">✓</div>
                 ) : step === 2 ? (
-                  <div className="w-[24px] h-[24px] rounded-full border-[3px] border-blue-400 flex items-center justify-center bg-transparent z-10 relative after:content-[''] after:w-2 after:h-2 after:rounded-full after:bg-blue-400 after:animate-pulse-glow shadow-lg shadow-blue-500/20"></div>
+                  <LoadingBullet />
                 ) : (
                   <div className="w-[24px] h-[24px] rounded-full border-2 border-white/20 bg-transparent z-10"></div>
                 )}
@@ -193,7 +187,7 @@ export default function AnalysisForm() {
                 {step > 3 ? (
                   <div className="w-[24px] h-[24px] rounded-full bg-blue-400 text-black flex items-center justify-center font-bold text-[12px] z-10 shadow-lg shadow-blue-500/30">✓</div>
                 ) : step === 3 ? (
-                  <div className="w-[24px] h-[24px] rounded-full border-[3px] border-blue-400 flex items-center justify-center bg-transparent z-10 relative after:content-[''] after:w-2 after:h-2 after:rounded-full after:bg-blue-400 after:animate-pulse-glow shadow-lg shadow-blue-500/20"></div>
+                  <LoadingBullet />
                 ) : (
                   <div className="w-[24px] h-[24px] rounded-full border-2 border-white/20 bg-transparent z-10"></div>
                 )}
@@ -210,7 +204,7 @@ export default function AnalysisForm() {
                 {step > 4 ? (
                   <div className="w-[24px] h-[24px] rounded-full bg-blue-400 text-black flex items-center justify-center font-bold text-[12px] z-10 shadow-lg shadow-blue-500/30">✓</div>
                 ) : step === 4 ? (
-                  <div className="w-[24px] h-[24px] rounded-full border-[3px] border-blue-400 flex items-center justify-center bg-transparent z-10 relative after:content-[''] after:w-2 after:h-2 after:rounded-full after:bg-blue-400 after:animate-pulse-glow shadow-lg shadow-blue-500/20"></div>
+                  <LoadingBullet />
                 ) : (
                   <div className="w-[24px] h-[24px] rounded-full border-2 border-white/20 bg-transparent z-10"></div>
                 )}

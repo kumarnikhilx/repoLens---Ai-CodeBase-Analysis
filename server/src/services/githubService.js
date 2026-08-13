@@ -1,88 +1,86 @@
-import fs from 'fs';
-import path from 'path';
-import os from 'os';
-import { execSync } from 'child_process';
+/**
+ * Responsibility: Provide GitHub repository data using the GitHub REST API and raw.githubusercontent.
+ */
+
+const getHeaders = () => {
+  const headers = { 'User-Agent': 'RepoLens' };
+  if (process.env.GITHUB_TOKEN) {
+    headers['Authorization'] = `token ${process.env.GITHUB_TOKEN}`;
+  }
+  return headers;
+};
 
 /**
- * Check if repo exists and get default branch via git ls-remote.
+ * Check if repo exists and get default branch via GitHub API.
  */
 const checkRepoExists = async (owner, repo) => {
   try {
-    const url = `https://github.com/${owner}/${repo}.git`;
-    // Find the default branch (usually HEAD points to it)
-    const output = execSync(`git ls-remote --symref ${url} HEAD`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    const url = `https://api.github.com/repos/${owner}/${repo}`;
+    const response = await fetch(url, { headers: getHeaders() });
     
-    // Output looks like:
-    // ref: refs/heads/main	HEAD
-    // 12345abcde...        	HEAD
-    const match = output.match(/ref: refs\/heads\/([^\s]+)\s+HEAD/);
-    const defaultBranch = match ? match[1] : 'main';
+    if (!response.ok) {
+      throw new Error(`Repository '${owner}/${repo}' not found or inaccessible (Status: ${response.status}).`);
+    }
     
-    return { default_branch: defaultBranch };
+    const data = await response.json();
+    return { default_branch: data.default_branch || 'main' };
   } catch (error) {
-    throw new Error(`Repository '${owner}/${repo}' not found or inaccessible.`);
+    throw new Error(`Repository '${owner}/${repo}' not found or inaccessible. ${error.message}`);
   }
 };
 
 /**
- * Clones the repository locally and returns the tree structure.
- * We return { tree, tempDirPath } so the pipeline knows where it is.
+ * Fetches the repository tree recursively using GitHub API.
+ * We return { tree, tempDirPath: null } to maintain compatibility with the pipeline state.
  */
 const fetchRepoTree = async (owner, repo, defaultBranch = 'main') => {
-  const url = `https://github.com/${owner}/${repo}.git`;
-  const timestamp = Date.now();
-  const tempDirPath = path.join(os.tmpdir(), `repolens_${owner}_${repo}_${timestamp}`);
-  
   try {
-    // Clone depth 1
-    execSync(`git clone --depth 1 --branch ${defaultBranch} ${url} "${tempDirPath}"`, { stdio: 'ignore' });
-  } catch (error) {
-    throw new Error(`Failed to clone repository ${owner}/${repo}`);
-  }
-
-  // Read all files recursively
-  const tree = [];
-  
-  const walkSync = (dir, basePath = '') => {
-    const files = fs.readdirSync(dir);
-    for (const file of files) {
-      if (file === '.git') continue; // Ignore git folder
-      
-      const absolutePath = path.join(dir, file);
-      const relativePath = basePath ? `${basePath}/${file}` : file;
-      const stat = fs.statSync(absolutePath);
-      
-      if (stat.isDirectory()) {
-        tree.push({ path: relativePath, type: 'tree' });
-        walkSync(absolutePath, relativePath);
-      } else {
-        tree.push({ path: relativePath, type: 'blob' });
-      }
+    const url = `https://api.github.com/repos/${owner}/${repo}/git/trees/${defaultBranch}?recursive=1`;
+    const response = await fetch(url, { headers: getHeaders() });
+    
+    if (!response.ok) {
+      throw new Error(`Failed to fetch tree for ${owner}/${repo} (Status: ${response.status})`);
     }
-  };
-  
-  try {
-    walkSync(tempDirPath);
-  } catch (err) {
-    throw new Error(`Failed to read repository tree: ${err.message}`);
+    
+    const data = await response.json();
+    
+    if (data.truncated) {
+      console.warn(`[GitHub API] Warning: Tree for ${owner}/${repo} was truncated.`);
+    }
+    
+    // Map to match the expected format { path, type: 'blob' | 'tree' }
+    const tree = data.tree.map(item => ({
+      path: item.path,
+      type: item.type // 'blob' or 'tree'
+    }));
+    
+    return { tree, tempDirPath: null };
+  } catch (error) {
+    throw new Error(`Failed to fetch repository tree: ${error.message}`);
   }
-
-  return { tree, tempDirPath };
 };
 
 /**
- * Fetches README content from the local cloned directory
+ * Fetches README content from raw.githubusercontent.com
  */
-const fetchReadmeContent = async (owner, repo, tempDirPath) => {
-  if (!tempDirPath) return "";
-  
-  // Possible readme names
+const fetchReadmeContent = async (owner, repo, defaultBranch = 'main') => {
   const possibleNames = ['README.md', 'readme.md', 'Readme.md', 'README', 'README.txt'];
   
   for (const name of possibleNames) {
-    const fullPath = path.join(tempDirPath, name);
-    if (fs.existsSync(fullPath)) {
-      return fs.readFileSync(fullPath, 'utf8');
+    const url = `https://raw.githubusercontent.com/${owner}/${repo}/${defaultBranch}/${name}`;
+    try {
+      // Using GitHub token for raw content requires different headers, 
+      // but raw.githubusercontent is public for public repos, so we skip auth here for simplicity,
+      // or optionally pass headers if it's a private repo. 
+      // We will pass the token if available to support private repos.
+      const headers = process.env.GITHUB_TOKEN ? { 'Authorization': `token ${process.env.GITHUB_TOKEN}` } : {};
+      
+      const response = await fetch(url, { headers });
+      if (response.ok) {
+        return await response.text();
+      }
+    } catch (err) {
+      // Ignore and try next
     }
   }
   
@@ -90,18 +88,21 @@ const fetchReadmeContent = async (owner, repo, tempDirPath) => {
 };
 
 /**
- * Fetches file content from the local cloned directory
+ * Fetches file content from raw.githubusercontent.com
  */
-const fetchFileContent = async (owner, repo, filePath, tempDirPath) => {
-  if (!tempDirPath) return null;
-  
+const fetchFileContent = async (owner, repo, filePath, defaultBranch = 'main') => {
+  const url = `https://raw.githubusercontent.com/${owner}/${repo}/${defaultBranch}/${filePath}`;
   try {
-    const fullPath = path.join(tempDirPath, filePath);
-    if (fs.existsSync(fullPath)) {
-      return fs.readFileSync(fullPath, 'utf8');
+    const headers = process.env.GITHUB_TOKEN ? { 'Authorization': `token ${process.env.GITHUB_TOKEN}` } : {};
+    const response = await fetch(url, { headers });
+    
+    if (response.ok) {
+      return await response.text();
+    } else {
+      console.warn(`[GitHub API] Failed to fetch ${filePath}: ${response.status}`);
     }
   } catch (err) {
-    console.warn(`[Local Git] Error reading ${filePath}: ${err.message}`);
+    console.warn(`[GitHub API] Error fetching ${filePath}: ${err.message}`);
   }
   return null;
 };

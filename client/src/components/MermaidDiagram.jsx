@@ -23,11 +23,8 @@ mermaid.initialize({
   },
 });
 
-let diagramCounter = 0;
-
 export default function MermaidDiagram({ chart }) {
   const containerRef = useRef(null);
-  const idRef = useRef(`mermaid-${++diagramCounter}`);
 
   useEffect(() => {
     if (!chart || !containerRef.current) return;
@@ -49,9 +46,14 @@ export default function MermaidDiagram({ chart }) {
         if (isMounted && containerRef.current) {
           containerRef.current.innerHTML = svg;
         }
-      } catch (err) {
+      } catch {
         if (isMounted && containerRef.current) {
-          containerRef.current.innerHTML = `<pre style="color:#ff4d6d;font-size:0.78rem;white-space:pre-wrap;padding:1rem;overflow-x:auto;">${chart}</pre>`;
+          containerRef.current.innerHTML = `
+            <div style="display:flex;flex-direction:column;gap:0.5rem;">
+              <span style="font-weight:800;font-size:15px;color:rgba(255,255,255,0.9);">Diagram unavailable</span>
+              <span style="font-size:14.5px;color:rgba(255,255,255,0.7);font-weight:500;">The detected information could not be rendered as a diagram.</span>
+            </div>
+          `;
         }
       }
     };

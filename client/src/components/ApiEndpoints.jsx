@@ -83,7 +83,7 @@ const filterBtnBase = {
   transition: 'all 0.18s ease',
 };
 
-export default function ApiEndpoints({ groups, totalDetected }) {
+export default React.memo(function ApiEndpoints({ groups, totalDetected }) {
   const [searchTerm, setSearchTerm]   = useState('');
   const [methodFilter, setMethodFilter] = useState('ALL');
   const [accessFilter, setAccessFilter] = useState('ALL');
@@ -263,4 +263,4 @@ export default function ApiEndpoints({ groups, totalDetected }) {
       )}
     </div>
   );
-}
+});

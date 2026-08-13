@@ -1,10 +1,7 @@
 import Navbar from '../components/Navbar';
 import AnalysisForm from '../components/AnalysisForm';
-import { useAuth } from '../context/AuthContext';
-import { Link } from 'react-router-dom';
 
 export default function Home() {
-  const { user } = useAuth();
 
   return (
     <div className="min-h-screen flex flex-col">

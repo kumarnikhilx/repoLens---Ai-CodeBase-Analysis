@@ -171,6 +171,11 @@ The architectureDiagram MUST represent the COMPLETE request/response lifecycle.
 - Show multiple flows if necessary (e.g., Auth Flow, Payment Flow, Data Retrieval Flow).
 
 =========================================
+DATABASE DIAGRAM RULES
+=========================================
+If there is not enough information to generate a reliable database diagram, return null or "" for erDiagram. Do NOT invent relationships, tables, or fields. Do NOT output generic diagrams.
+
+=========================================
 AI FEATURE RECOMMENDATIONS RULES
 =========================================
 Generate max 3-5 unique, innovative, practical, and project-specific feature recommendations derived from the actual repository code.
